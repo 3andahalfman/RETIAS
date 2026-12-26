@@ -158,7 +158,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   listProjects: () => ipcRenderer.invoke('project:list'),
   getProject: (projectId: string) => ipcRenderer.invoke('project:get', projectId),
-  saveProject: (payload: { id?: string; name: string; instructions: string; folderPath?: string | null }) =>
+  saveProject: (payload: { id?: string; createId?: string; name: string; instructions: string; folderPath?: string | null }) =>
     ipcRenderer.invoke('project:save', payload),
   deleteProject: (projectId: string) => ipcRenderer.invoke('project:delete', projectId),
   addProjectFile: (projectId: string, name: string, content: string) =>

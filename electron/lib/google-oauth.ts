@@ -103,12 +103,12 @@ export async function startGoogleOAuth(): Promise<GoogleUserInfo> {
         return
       }
 
-      // Send success page immediately, then exchange code
+      // The app still needs to exchange the code and verify the account.
       res.writeHead(200, { 'Content-Type': 'text/html' })
       res.end(`<html><body style="font-family:sans-serif;background:#09090b;color:#f8fafc;display:flex;align-items:center;justify-content:center;height:100vh;margin:0">
         <div style="text-align:center">
-          <h2 style="color:#6366f1">Signed in successfully!</h2>
-          <p style="color:#94a3b8">You may close this tab and return to RETIAS.</p>
+          <h2 style="color:#6366f1">Continue in RETIAS</h2>
+          <p style="color:#94a3b8">Return to the app to see your sign-in status.</p>
         </div>
       </body></html>`)
 
@@ -134,6 +134,7 @@ export async function startGoogleOAuth(): Promise<GoogleUserInfo> {
           method: 'POST',
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
           body: tokenBody.toString(),
+          signal: AbortSignal.timeout(30_000),
         })
 
         if (!tokenResponse.ok) {

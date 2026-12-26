@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import DockIcon from './DockIcon'
-import CreateProjectModal, { type PendingProjectFile } from './CreateProjectModal'
+import CreateProjectModal from './CreateProjectModal'
 
 export type ProjectSessionTarget = 'setup' | 'mock-interview' | 'meeting-setup' | 'online-test'
 
@@ -20,7 +20,7 @@ interface Props {
 
 type ModalState =
   | { kind: 'closed' }
-  | { kind: 'create' }
+  | { kind: 'create'; projectId: string }
   | { kind: 'edit'; projectId: string; detail: ProjectWithFiles }
   | { kind: 'launch'; project: ProjectSummary }
 
@@ -41,7 +41,7 @@ export default function ProjectManager({ projects, onProjectsChange, onStartSess
 
   const openCreate = () => {
     setListError('')
-    setModal({ kind: 'create' })
+    setModal({ kind: 'create', projectId: crypto.randomUUID() })
   }
 
   const openEdit = async (projectId: string) => {
@@ -59,48 +59,14 @@ export default function ProjectManager({ projects, onProjectsChange, onStartSess
     name: string
     instructions: string
     folderPath: string | null
-    pendingFiles: PendingProjectFile[]
-    removedFileIds: string[]
   }) => {
-    const syncFiles = !payload.folderPath
-
-    if (modal.kind === 'create') {
-      const created = await window.electronAPI?.saveProject({
-        name: payload.name,
-        instructions: payload.instructions,
-        folderPath: payload.folderPath,
-      })
-      if (!created) throw new Error('Could not create project.')
-      if (syncFiles) {
-        for (const file of payload.pendingFiles) {
-          await window.electronAPI?.addProjectFile(created.id, file.name, file.content)
-        }
-      }
-      onProjectsChange()
-      return
-    }
-
-    if (modal.kind === 'edit') {
-      await window.electronAPI?.saveProject({
-        id: modal.projectId,
-        name: payload.name,
-        instructions: payload.instructions,
-        folderPath: payload.folderPath,
-      })
-      if (syncFiles) {
-        for (const fileId of payload.removedFileIds) {
-          await window.electronAPI?.deleteProjectFile(fileId)
-        }
-        for (const file of payload.pendingFiles) {
-          await window.electronAPI?.addProjectFile(modal.projectId, file.name, file.content)
-        }
-      } else {
-        for (const fileId of modal.detail.files.map((f) => f.id)) {
-          await window.electronAPI?.deleteProjectFile(fileId)
-        }
-      }
-      onProjectsChange()
-    }
+    if (modal.kind !== 'create' && modal.kind !== 'edit') return
+    const saved = await window.electronAPI?.saveProject({
+      ...payload,
+      ...(modal.kind === 'create' ? { createId: modal.projectId } : { id: modal.projectId }),
+    })
+    if (!saved) throw new Error('Could not save project.')
+    onProjectsChange()
   }
 
   const handleDeleteProject = async (projectId: string) => {

@@ -25,8 +25,7 @@ process.on('unhandledRejection', (reason) => {
 if (!app.isPackaged) {
   dotenv.config({ path: join(__dirname, '../../.env') })
 }
-// In packaged builds, secrets are baked in at build time via _env_generated.ts
-// (imported below) rather than shipped as a readable .env file
+// Provider API keys come from the runtime environment. Only desktop connection settings are bundled.
 import { ENV as _baked } from './_env_generated.js'
 for (const [k, v] of Object.entries(_baked)) {
   if (!process.env[k] && v) process.env[k] = v
@@ -430,6 +429,12 @@ async function capturePrimaryScreenBase64(): Promise<string> {
   return Buffer.from(source.thumbnail.toPNG()).toString('base64')
 }
 
+function validatePassword(password: unknown): string {
+  if (typeof password !== 'string' || password.length === 0) throw new Error('Password is required.')
+  if (password.length > LIMITS.password) throw new Error(`Password must be at most ${LIMITS.password} characters.`)
+  return password
+}
+
 function requireString(val: unknown, field: string): string {
   if (typeof val !== 'string' || !val.trim()) throw new Error(`${field} is required`)
   return val.trim()
@@ -805,7 +810,7 @@ async function bootstrap() {
 
   ipcMain.handle('auth:register', async (_e, email: string, password: string, displayName: string) => {
     const safeEmail = clamp(requireString(email, 'Email'), LIMITS.email, 'email')
-    const safePassword = clamp(requireString(password, 'Password'), LIMITS.password, 'password')
+    const safePassword = validatePassword(password)
     const safeName = clamp(displayName, LIMITS.displayName, 'displayName')
     checkAuthRateLimit(safeEmail)
     const { createUser } = await import('./lib/auth-store.js')
@@ -825,7 +830,7 @@ async function bootstrap() {
 
   ipcMain.handle('auth:login', async (_e, email: string, password: string) => {
     const safeEmail = clamp(requireString(email, 'Email'), LIMITS.email, 'email')
-    const safePassword = clamp(requireString(password, 'Password'), LIMITS.password, 'password')
+    const safePassword = validatePassword(password)
     checkAuthRateLimit(safeEmail)
     const { loginUser } = await import('./lib/auth-store.js')
     try {
@@ -856,9 +861,9 @@ async function bootstrap() {
       throw new Error('Google sign-in is not configured. Please use email/password.')
     }
     const { startGoogleOAuth } = await import('./lib/google-oauth.js')
-    const { findOrCreateGoogleUser } = await import('./lib/auth-store.js')
+    const { loginWithGoogle } = await import('./lib/auth-store.js')
     const info = await startGoogleOAuth()
-    const user = await findOrCreateGoogleUser(info.googleId, info.email, info.name, info.idToken)
+    const user = await loginWithGoogle(info.email, info.idToken)
     currentUserId = user.id
     currentUserEmail = user.email
     currentUserIsPremium = user.is_premium
@@ -1051,14 +1056,14 @@ async function bootstrap() {
     }
   })
 
-  ipcMain.handle('project:save', async (_e, payload: { id?: string; name: string; instructions: string; folderPath?: string | null }) => {
+  ipcMain.handle('project:save', async (_e, payload: { id?: string; createId?: string; name: string; instructions: string; folderPath?: string | null }) => {
     if (!currentUserId) throw new Error('Not authenticated')
     try {
       const { saveProject } = await import('./lib/project-store.js')
       const safeName = clamp(requireString(payload.name, 'Project name'), LIMITS.projectName, 'projectName')
       const safeInstructions = clamp(payload.instructions ?? '', LIMITS.extraCtx, 'projectInstructions')
       const folderPath = payload.folderPath?.trim() || null
-      return saveProject(currentUserId, { id: payload.id, name: safeName, instructions: safeInstructions, folderPath })
+      return await saveProject(currentUserId, { id: payload.id, createId: payload.createId, name: safeName, instructions: safeInstructions, folderPath })
     } catch (err) {
       rethrowProjectDbError(err)
     }

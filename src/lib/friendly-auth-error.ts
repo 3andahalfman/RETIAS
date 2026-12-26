@@ -13,12 +13,13 @@ export function extractAuthErrorMessage(err: unknown): string {
 /** Messages thrown by main-process auth that are already safe to show. */
 function isUserFacingAuthMessage(message: string): boolean {
   return (
-    /^password must be at least/i.test(message)
+    /^password (is required|must be at (least|most))/i.test(message)
     || /^password must contain at least one (uppercase letter|number)/i.test(message)
     || /^that display name is already taken/i.test(message)
     || /^registration failed/i.test(message)
     || /^login did not create a valid session/i.test(message)
     || /^could not verify your account after login/i.test(message)
+    || /^could not verify device registration/i.test(message)
     || /^login email mismatch/i.test(message)
     || /^google sign-in is not configured/i.test(message)
     || /^google sign-in timed out/i.test(message)
@@ -76,10 +77,12 @@ export function friendlyAuthError(err: unknown): string {
   )
     return 'Could not sign in with Google. Please try again or use email and password.'
 
+  if (msg.includes('email not confirmed'))
+    return 'Confirm your email using the link in your inbox, then try signing in again.'
+
   if (
     msg.includes('invalid login')
     || msg.includes('invalid credentials')
-    || msg.includes('email not confirmed')
     || msg.includes('wrong password')
   )
     return 'Wrong email or password. Please try again.'

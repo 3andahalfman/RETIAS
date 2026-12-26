@@ -48,6 +48,20 @@ async function enrichUser(u: SupabaseUser): Promise<User> {
   return mapUser(u, profileName)
 }
 
+async function verifyDesktopDevice(): Promise<void> {
+  try {
+    await assertDesktopDeviceAllowed()
+  } catch (error) {
+    try {
+      const { error: signOutError } = await supabase.auth.signOut({ scope: 'local' })
+      if (signOutError) throw signOutError
+    } catch (signOutError) {
+      console.warn('[auth-store] Could not clear the rejected session:', signOutError)
+    }
+    throw error
+  }
+}
+
 /** Reject phantom/fake sessions Supabase returns for duplicate sign-ups. */
 async function finalizeAuth(expectedEmail: string): Promise<User> {
   const normalized = expectedEmail.toLowerCase().trim()
@@ -68,7 +82,7 @@ async function finalizeAuth(expectedEmail: string): Promise<User> {
   }
 
   const user = await enrichUser(userData.user)
-  await assertDesktopDeviceAllowed()
+  await verifyDesktopDevice()
   return user
 }
 
@@ -117,7 +131,7 @@ export async function createUser(
 
   const user = await enrichUser(data.user)
   const { data: sessionData } = await supabase.auth.getSession()
-  if (sessionData.session) await assertDesktopDeviceAllowed()
+  if (sessionData.session) await verifyDesktopDevice()
   return user
 }
 
@@ -131,43 +145,19 @@ export async function loginUser(email: string, password: string): Promise<User> 
   return finalizeAuth(email)
 }
 
-export async function findOrCreateGoogleUser(
-  googleId: string,
-  email: string,
-  displayName: string,
-  idToken?: string,
-): Promise<User> {
-  const normalizedEmail = email.toLowerCase().trim()
-  const derivedPassword = `retias_google_${googleId}`
-
-  if (!idToken) {
-    throw new Error('Google sign-in failed — no ID token received.')
-  }
-
+export async function loginWithGoogle(email: string, idToken: string): Promise<User> {
   const { data: idData, error: idError } = await supabase.auth.signInWithIdToken({
     provider: 'google',
     token: idToken,
   })
   if (!idError && idData.user && idData.session) {
     console.log('[auth-store] Google sign-in via ID token OK:', idData.user.id)
-    return finalizeAuth(normalizedEmail)
+    return finalizeAuth(email)
   }
 
   const idTokenMsg = idError?.message ?? 'unknown error'
   console.error('[auth-store] signInWithIdToken failed:', idTokenMsg)
 
-  // Legacy desktop accounts created with the derived-password flow only
-  const { data: signInData, error: signInError } =
-    await supabase.auth.signInWithPassword({
-      email: normalizedEmail,
-      password: derivedPassword,
-    })
-  if (!signInError && signInData.user && signInData.session) {
-    console.log('[auth-store] Google legacy password sign-in OK:', signInData.user.id)
-    return finalizeAuth(normalizedEmail)
-  }
-
-  // Never call signUp for an existing Google account — Supabase returns phantom user IDs.
   throw new Error('Could not sign in with Google. Please try again or use email and password.')
 }
 
@@ -181,9 +171,8 @@ export async function getUserById(userId: string): Promise<User | null> {
   if (userData.user.id !== userId) return null
 
   try {
-    await assertDesktopDeviceAllowed()
+    await verifyDesktopDevice()
   } catch {
-    await supabase.auth.signOut()
     return null
   }
 

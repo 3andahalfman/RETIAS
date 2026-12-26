@@ -55,7 +55,18 @@ function apiRequest(method, path, body) {
       (res) => {
         let d = ''
         res.on('data', (c) => (d += c))
-        res.on('end', () => resolve(JSON.parse(d)))
+        res.on('error', reject)
+        res.on('end', () => {
+          if (res.statusCode < 200 || res.statusCode >= 300) {
+            reject(new Error(`GitHub ${method} ${path} failed (HTTP ${res.statusCode})`))
+            return
+          }
+          try {
+            resolve(JSON.parse(d))
+          } catch {
+            reject(new Error(`GitHub returned invalid JSON for ${method} ${path}`))
+          }
+        })
       }
     )
     req.on('error', reject)
@@ -82,6 +93,10 @@ async function publishRelease() {
     make_latest: 'true',
     body: `## What's new in v${version}\n\n${notes}\n`,
   })
+
+  if (updated.draft !== false || !updated.published_at || !updated.html_url) {
+    throw new Error('GitHub did not confirm publication.')
+  }
 
   console.log(`[publish] ✅ v${version} published — ${updated.html_url}`)
 }

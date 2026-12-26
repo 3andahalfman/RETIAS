@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 
-export interface PendingProjectFile {
+interface ProjectFolderFile {
   name: string
   content: string
 }
@@ -16,8 +16,6 @@ interface Props {
     name: string
     instructions: string
     folderPath: string | null
-    pendingFiles: PendingProjectFile[]
-    removedFileIds: string[]
   }) => Promise<void>
 }
 
@@ -33,8 +31,7 @@ export default function CreateProjectModal({
   const [name, setName] = useState(initialName)
   const [instructions, setInstructions] = useState(initialInstructions)
   const [folderPath, setFolderPath] = useState<string | null>(initialFolderPath)
-  const [pendingFiles, setPendingFiles] = useState<PendingProjectFile[]>([])
-  const [removedFileIds, setRemovedFileIds] = useState<string[]>([])
+  const [pendingFiles, setPendingFiles] = useState<ProjectFolderFile[]>([])
   const [saving, setSaving] = useState(false)
   const [pickingFolder, setPickingFolder] = useState(false)
   const [error, setError] = useState('')
@@ -59,8 +56,7 @@ export default function CreateProjectModal({
     return () => { cancelled = true }
   }, [initialFolderPath])
 
-  const keptExisting = initialFiles.filter((f) => !removedFileIds.includes(f.id))
-  const displayFiles = folderPath ? pendingFiles : [...keptExisting.map((f) => ({ name: f.name, content: f.content })), ...pendingFiles]
+  const displayFiles = folderPath && pendingFiles.length > 0 ? pendingFiles : initialFiles
 
   const handlePickFolder = async () => {
     if (!window.electronAPI?.pickProjectFolder) {
@@ -77,7 +73,6 @@ export default function CreateProjectModal({
 
       setFolderPath(result.folderPath)
       setPendingFiles(result.files)
-      setRemovedFileIds(initialFiles.map((f) => f.id))
 
       if (result.files.length === 0) {
         setFolderNotice(
@@ -97,7 +92,6 @@ export default function CreateProjectModal({
     setFolderPath(null)
     setPendingFiles([])
     setFolderNotice('')
-    setRemovedFileIds([])
   }
 
   const handleSubmit = async () => {
@@ -113,8 +107,6 @@ export default function CreateProjectModal({
         name: trimmedName,
         instructions,
         folderPath,
-        pendingFiles: folderPath ? pendingFiles : pendingFiles,
-        removedFileIds,
       })
       onClose()
     } catch (err) {
@@ -127,13 +119,13 @@ export default function CreateProjectModal({
   const folderLabel = folderPath?.split(/[/\\]/).pop() ?? ''
 
   return (
-    <div className="project-modal-overlay" onClick={onClose}>
+    <div className="project-modal-overlay" onClick={saving ? undefined : onClose}>
       <div className="project-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-labelledby="project-modal-title">
         <div className="project-modal-header">
           <h2 id="project-modal-title" className="project-modal-title">
             {mode === 'create' ? 'Create a project' : 'Edit project'}
           </h2>
-          <button type="button" className="project-modal-close" aria-label="Close" onClick={onClose}>×</button>
+          <button type="button" className="project-modal-close" aria-label="Close" onClick={onClose} disabled={saving}>×</button>
         </div>
 
         <div className="project-modal-field">

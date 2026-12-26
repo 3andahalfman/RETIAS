@@ -53,8 +53,7 @@ function writeLocalBinding(binding: LocalBinding): void {
 function isDeviceConflict(error: { message?: string; code?: string; details?: string }): boolean {
   const msg = `${error.message ?? ''} ${error.details ?? ''}`.toLowerCase()
   return (
-    error.code === 'P0001'
-    || msg.includes('device_bound')
+    msg.includes('device_bound')
     || msg.includes('another retias account')
     || msg.includes('another account')
   )
@@ -86,11 +85,9 @@ export async function assertDesktopDeviceAllowed(): Promise<void> {
 
   if (error) {
     if (isDeviceCooldown(error)) {
-      await supabase.auth.signOut()
       throw new Error(DEVICE_COOLDOWN_ERROR)
     }
     if (isDeviceConflict(error)) {
-      await supabase.auth.signOut()
       throw new Error(DEVICE_BINDING_ERROR)
     }
 
@@ -99,7 +96,9 @@ export async function assertDesktopDeviceAllowed(): Promise<void> {
       return
     }
 
-    throw new Error(error.message || 'Could not verify device registration.')
+    console.error('[device-binding] Device verification failed:', error.code, error.message)
+    if (isNetworkError(error)) throw new Error('Network error while verifying device registration.')
+    throw new Error('Could not verify device registration. Please contact RETIAS support if this continues.')
   }
 
   writeLocalBinding({

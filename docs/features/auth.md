@@ -49,9 +49,9 @@ Mapping happens in `auth-store.ts:mapUser`. `is_premium` is `true` whenever Prem
 2. Local HTTP server listens on `127.0.0.1:<random>` for the callback with `code`
 3. Exchanges `code` + `code_verifier` for tokens
 4. Decodes `id_token` to extract email + googleId + name
-5. `findOrCreateGoogleUser(googleId, email, displayName)` — tries sign in with derived password (`retias_google_${googleId}`), creates account if needed
+5. `loginWithGoogle(email, idToken)` verifies the ID token through Supabase, checks the email and verifies device registration.
 
-Feature-flagged by `authGoogleAvailable()` — `true` only if `GOOGLE_CLIENT_ID` is set in the build env.
+Feature-flagged by `authGoogleAvailable()` — `true` only if `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set in the build env.
 
 ## Session restore
 

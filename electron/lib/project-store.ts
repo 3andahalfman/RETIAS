@@ -95,7 +95,7 @@ export async function getProject(userId: string, projectId: string): Promise<Pro
 
 export async function saveProject(
   userId: string,
-  payload: { id?: string; name: string; instructions: string; folderPath?: string | null },
+  payload: { id?: string; createId?: string; name: string; instructions: string; folderPath?: string | null },
 ): Promise<Project> {
   const name = payload.name.trim()
   if (!name) throw new Error('Project name is required')
@@ -118,11 +118,11 @@ export async function saveProject(
     return mapProject(data)
   }
 
-  const { data, error } = await supabase
-    .from('projects')
-    .insert({ user_id: userId, ...row })
-    .select()
-    .single()
+  const projects = supabase.from('projects')
+  const write = payload.createId
+    ? projects.upsert({ id: payload.createId, user_id: userId, ...row }, { onConflict: 'id' })
+    : projects.insert({ user_id: userId, ...row })
+  const { data, error } = await write.select().single()
 
   if (error) throw new Error(error.message)
   return mapProject(data)

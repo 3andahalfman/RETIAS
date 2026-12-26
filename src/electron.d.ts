@@ -206,7 +206,7 @@ interface ElectronAPI {
 
   listProjects: () => Promise<ProjectSummary[]>
   getProject: (projectId: string) => Promise<ProjectWithFiles | null>
-  saveProject: (payload: { id?: string; name: string; instructions: string; folderPath?: string | null }) => Promise<Project>
+  saveProject: (payload: { id?: string; createId?: string; name: string; instructions: string; folderPath?: string | null }) => Promise<Project>
   deleteProject: (projectId: string) => Promise<void>
   addProjectFile: (projectId: string, name: string, content: string) => Promise<ProjectFile>
   deleteProjectFile: (fileId: string) => Promise<void>

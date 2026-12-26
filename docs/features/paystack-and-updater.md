@@ -80,11 +80,13 @@ VITE_PAYSTACK_PLAN_PLUS=PLN_xxx       # Premium Plus
 npm run publish:win
 ```
 
-1. `scripts/generate-env.cjs` bakes runtime secrets into `electron/_env_generated.ts`
+1. `scripts/generate-env.cjs` writes desktop Supabase and Google OAuth settings to `electron/_env_generated.ts`
 2. Vite builds the renderer; tsc compiles main
 3. `electron-builder` packages the Windows installer and uploads it to GitHub Releases under the configured repo (`3andahalfman/RETIAS`)
 
 The user's installed app polls GitHub Releases for a newer version on launch.
+
+The installed app reads `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, and `DEEPGRAM_API_KEY` from the runtime environment. Shared credentials require an authenticated backend before public distribution.
 
 ### How users get updated
 
