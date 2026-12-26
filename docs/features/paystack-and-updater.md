@@ -86,7 +86,11 @@ npm run publish:win
 
 The user's installed app polls GitHub Releases for a newer version on launch.
 
-The installed app reads `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, and `DEEPGRAM_API_KEY` from the runtime environment. Shared credentials require an authenticated backend before public distribution.
+The desktop calls the Supabase `ai-gateway` function with the current user session. Configure `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, and `DEEPGRAM_API_KEY` in Edge Function secrets. The Deepgram key needs permission to grant short-lived tokens. Rotate keys previously included in distributed installers.
+
+Run `node scripts/retias-keys.cjs` on the original Windows account to check both project files without printing keys. With a signed-in Supabase CLI, `node scripts/retias-keys.cjs --upload` copies only missing provider keys from the desktop file into the RETIAS project. The website file is checked for existence only.
+
+For a new deployment, apply `supabase/ai_gateway.sql` once before deploying `supabase/functions/ai-gateway/index.ts`. The function verifies bearer tokens with Supabase Auth. Per-account limits reset each UTC minute and day. Free accounts can make 20 AI requests per minute and 100 per day, premium accounts 60 and 2,000. Transcription grants are limited to 6 per minute and 30 or 240 per day respectively.
 
 ### How users get updated
 

@@ -1,4 +1,5 @@
 import { createClient, LiveTranscriptionEvents } from '@deepgram/sdk'
+import { transcriptionGrant } from '../lib/ai-gateway.js'
 import { IpcBus, SessionConfig } from '../ipc-bus.js'
 
 /**
@@ -16,6 +17,8 @@ export class STTWorker {
   private ipcBus: IpcBus
   private connection: ReturnType<ReturnType<typeof createClient>['listen']['live']> | null = null
   private reconnectAttempt = 0
+  private generation = 0
+  private reconnectTimer?: ReturnType<typeof setTimeout>
   private running = false
   private connected = false
   private detectedSampleRate: number | null = null
@@ -30,13 +33,9 @@ export class STTWorker {
   }
 
   async start(config?: SessionConfig) {
+    if (this.running) this.stop()
     this.config = config || null
-    const apiKey = process.env.DEEPGRAM_API_KEY
-    if (!apiKey || apiKey === 'your_deepgram_api_key_here') {
-      console.error('[STTWorker] DEEPGRAM_API_KEY not set or still placeholder')
-      return
-    }
-
+    this.reconnectAttempt = 0
     this.running = true
 
     // Only system audio (interviewer) — mic is used by VAD only, not STT
@@ -49,6 +48,7 @@ export class STTWorker {
 
     if (this.detectedSampleRate !== sampleRate) {
       console.log(`[STTWorker] Sample rate: ${sampleRate}Hz`)
+      clearTimeout(this.reconnectTimer)
       this.detectedSampleRate = sampleRate
       this.connected = false
       try { this.connection?.finish() } catch { /* ignore */ }
@@ -69,9 +69,22 @@ export class STTWorker {
     } catch { /* ignore */ }
   }
 
-  private connect(sampleRate: number) {
+  private scheduleReconnect(generation: number, sampleRate: number) {
+    if (!this.running || generation !== this.generation) return
+    const delay = RECONNECT_DELAYS_MS[Math.min(this.reconnectAttempt++, RECONNECT_DELAYS_MS.length - 1)]
+    this.reconnectTimer = setTimeout(() => {
+      if (this.running && generation === this.generation) void this.connect(sampleRate)
+    }, delay)
+  }
+
+  private async connect(sampleRate: number) {
+    const generation = ++this.generation
     try {
-      const deepgram = createClient(process.env.DEEPGRAM_API_KEY!)
+      const grant = await transcriptionGrant()
+      if (!this.running || generation !== this.generation) return
+      const deepgram = createClient(grant, {
+        global: { headers: { Authorization: 'Bearer ' + grant } },
+      })
       console.log(`[STTWorker] Connecting to Deepgram @ ${sampleRate}Hz (Mono / System Audio)...`)
 
       this.connection = deepgram.listen.live({
@@ -88,6 +101,7 @@ export class STTWorker {
       })
 
       this.connection.on(LiveTranscriptionEvents.Open, () => {
+        if (generation !== this.generation) return
         this.connected = true
         this.reconnectAttempt = 0
         this.chunkCount = 0
@@ -95,6 +109,7 @@ export class STTWorker {
       })
 
       this.connection.on(LiveTranscriptionEvents.Transcript, (data) => {
+        if (generation !== this.generation) return
         const transcript = data?.channel?.alternatives?.[0]?.transcript
         if (!transcript?.trim()) return
 
@@ -108,34 +123,34 @@ export class STTWorker {
       })
 
       const keepAlive = setInterval(() => {
-        if (this.connected && this.connection) {
+        if (generation === this.generation && this.connected && this.connection) {
           try { (this.connection as any).keepAlive() } catch { /* ignore */ }
         }
       }, 10000)
 
       this.connection.on(LiveTranscriptionEvents.Close, (event: any) => {
         clearInterval(keepAlive)
+        if (generation !== this.generation) return
         this.connected = false
         const reason = event?.reason || event?.code || '(no reason)'
         console.warn(`[STTWorker] Connection closed: ${JSON.stringify(reason)}`)
-        if (this.running && this.detectedSampleRate) {
-          const delay = RECONNECT_DELAYS_MS[Math.min(this.reconnectAttempt++, RECONNECT_DELAYS_MS.length - 1)]
-          console.log(`[STTWorker] Reconnect in ${delay}ms (attempt ${this.reconnectAttempt})`)
-          setTimeout(() => this.connect(this.detectedSampleRate!), delay)
-        }
+        this.scheduleReconnect(generation, sampleRate)
       })
 
-      this.connection.on(LiveTranscriptionEvents.Error, (err: any) => {
-        console.error(`[STTWorker] Error: ${JSON.stringify(err)}`)
+      this.connection.on(LiveTranscriptionEvents.Error, () => {
+        console.error('[STTWorker] Transcription connection failed.')
       })
-
     } catch (err) {
-      console.error('[STTWorker] Failed to connect:', err)
+      if (generation !== this.generation) return
+      console.warn('[STTWorker] Could not connect:', err instanceof Error ? err.message : 'Connection failed')
+      this.scheduleReconnect(generation, sampleRate)
     }
   }
 
   stop() {
     this.running = false
+    this.generation++
+    clearTimeout(this.reconnectTimer)
     this.connected = false
 
     if (this.sysHandler) {

@@ -1,5 +1,5 @@
-import Anthropic from '@anthropic-ai/sdk'
-import OpenAI from 'openai'
+import { anthropic, openai } from '../lib/ai-gateway.js'
+import type OpenAI from 'openai'
 import { IpcBus } from '../ipc-bus.js'
 import { AnswerCache, contextScopeHash } from '../lib/cache.js'
 import { appendProjectContext } from '../lib/project-context.js'
@@ -423,8 +423,6 @@ Answer every visible question from that perspective using the shortest correct f
 
 export class LLMWorker {
   private ipcBus: IpcBus
-  private anthropic: Anthropic
-  private openai: OpenAI
   private cache: AnswerCache
   private isGenerating = false
   private activeModel: string = DEFAULT_MODEL
@@ -460,22 +458,6 @@ export class LLMWorker {
 
   constructor(ipcBus: IpcBus) {
     this.ipcBus = ipcBus
-
-    const anthropicKey = process.env.ANTHROPIC_API_KEY || ''
-    if (!anthropicKey || anthropicKey === 'your_anthropic_api_key_here') {
-      console.warn('[LLMWorker] ⚠️ ANTHROPIC_API_KEY is missing or placeholder')
-    } else {
-      console.log('[LLMWorker] ✅ Anthropic API key loaded')
-    }
-    this.anthropic = new Anthropic({ apiKey: anthropicKey })
-
-    const openaiKey = process.env.OPENAI_API_KEY || ''
-    if (!openaiKey || openaiKey === 'your_openai_api_key_here') {
-      console.warn('[LLMWorker] ⚠️ OPENAI_API_KEY is missing or placeholder')
-    } else {
-      console.log('[LLMWorker] ✅ OpenAI API key loaded')
-    }
-    this.openai = new OpenAI({ apiKey: openaiKey })
 
     this.cache = new AnswerCache()
 
@@ -624,7 +606,7 @@ export class LLMWorker {
       if (isOpenAIModel(this.activeModel)) {
         console.log(`[LLMWorker] Calling OpenAI (${this.activeModel})...`)
         this.abortController = new AbortController()
-        const stream = await this.openai.chat.completions.create({
+        const stream = await openai.chat.completions.create({
           model: this.activeModel,
           max_tokens: MAX_TOKENS,
           stream: true,
@@ -643,7 +625,7 @@ export class LLMWorker {
         }
       } else {
         console.log(`[LLMWorker] Calling Claude (${this.activeModel})...`)
-        const stream = this.anthropic.messages.stream({
+        const stream = anthropic.messages.stream({
           model: this.activeModel,
           max_tokens: MAX_TOKENS,
           system: systemPrompt,
@@ -711,7 +693,7 @@ export class LLMWorker {
 
       if (isOpenAIModel(this.activeModel)) {
         this.abortController = new AbortController()
-        const stream = await this.openai.chat.completions.create({
+        const stream = await openai.chat.completions.create({
           model: this.activeModel,
           max_tokens: 4096,
           stream: true,
@@ -732,7 +714,7 @@ export class LLMWorker {
           if (token) { fullResponse += token; this.ipcBus.emit('llm:token', token) }
         }
       } else {
-        const stream = this.anthropic.messages.stream({
+        const stream = anthropic.messages.stream({
           model: this.activeModel,
           max_tokens: 4096,
           system: systemPrompt,
@@ -799,7 +781,7 @@ export class LLMWorker {
           type: 'image_url' as const,
           image_url: { url: `data:image/png;base64,${data}`, detail: 'high' as const },
         }))
-        const stream = await this.openai.chat.completions.create({
+        const stream = await openai.chat.completions.create({
           model: this.activeModel,
           max_tokens: 4096,
           stream: true,
@@ -817,7 +799,7 @@ export class LLMWorker {
           type: 'image' as const,
           source: { type: 'base64' as const, media_type: 'image/png' as const, data },
         }))
-        const stream = this.anthropic.messages.stream({
+        const stream = anthropic.messages.stream({
           model: this.activeModel,
           max_tokens: 4096,
           system: systemPrompt,
@@ -907,7 +889,7 @@ export class LLMWorker {
     for (let round = 0; round < maxRounds; round++) {
       console.log(`[LLMWorker] Chat tool round ${round + 1}/${maxRounds}`)
       const response = await this.withTimeout(
-        this.anthropic.messages.create({
+        anthropic.messages.create({
           model: this.activeModel,
           max_tokens: 4096,
           system: systemPrompt,
@@ -973,7 +955,7 @@ export class LLMWorker {
     for (let round = 0; round < maxRounds; round++) {
       console.log(`[LLMWorker] Chat tool round ${round + 1}/${maxRounds}`)
       const response = await this.withTimeout(
-        this.openai.chat.completions.create({
+        openai.chat.completions.create({
           model: this.activeModel,
           max_tokens: 4096,
           messages,

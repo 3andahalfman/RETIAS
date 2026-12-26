@@ -59,7 +59,7 @@ When you add a new IPC: register in `main.ts`, expose in `preload.ts`, type in `
 
 ## Env vars
 
-Loaded from `.env` at build time via `scripts/generate-env.cjs` into `electron/_env_generated.ts`. The renderer reads `VITE_*` directly from `import.meta.env`.
+Provider API keys live in Supabase Edge Function secrets. Desktop connection settings are loaded from `.env` at build time via `scripts/generate-env.cjs` into `electron/_env_generated.ts`. The renderer reads `VITE_*` directly from `import.meta.env`.
 
 | Var | Used by |
 |---|---|

@@ -1,4 +1,4 @@
-import Anthropic from '@anthropic-ai/sdk'
+import { anthropic } from './ai-gateway.js'
 import crypto from 'node:crypto'
 
 /**
@@ -56,7 +56,6 @@ export async function extractContext(
   company: string,
   extraContext: string
 ): Promise<ExtractedContext> {
-  const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY! })
 
   const prompt = `Extract structured context from the candidate and job info below.
 Return ONLY a valid JSON object — no markdown, no explanation, no code fences.
@@ -95,7 +94,7 @@ Required JSON shape (fill all arrays with real extracted values, not placeholder
   }
 }`
 
-  const response = await client.messages.create({
+  const response = await anthropic.messages.create({
     model: 'claude-haiku-4-5-20251001',
     max_tokens: 1024,
     messages: [{ role: 'user', content: prompt }],

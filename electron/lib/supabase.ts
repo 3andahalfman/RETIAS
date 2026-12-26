@@ -97,9 +97,9 @@ try { migrateLegacySession() } catch { /* non-fatal */ }
 
 // Supabase anon key is publishable — safe to embed in the client app.
 // Falls back to env var for dev overrides.
-const SUPABASE_URL =
+export const SUPABASE_URL =
   process.env.SUPABASE_URL ?? 'https://ygvqhvqplgljrksquwsr.supabase.co'
-const SUPABASE_ANON_KEY =
+export const SUPABASE_ANON_KEY =
   process.env.SUPABASE_ANON_KEY ?? 'sb_publishable_rafX5pp47TrxLp7Nu4DnyQ_1JDoX_5h'
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {

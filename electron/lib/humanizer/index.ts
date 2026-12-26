@@ -18,6 +18,7 @@
  *   - humanize()               ← convenience alias for mode='Humanize'
  *   - HumanizerError           ← canonical name, re-exported as QuillbotError
  */
+import { anthropic } from '../ai-gateway.js'
 import { applyHumanizerRules, type HumanizerMode } from './rules.js'
 import { buildPolishPrompt } from './exemplars.js'
 
@@ -102,12 +103,6 @@ const POLISH_MAX_TOKENS = 2400
  */
 const POLISH_MAX_WORDS_PER_CALL = 4000
 
-function getAnthropicKey(): string | null {
-  const key = process.env.ANTHROPIC_API_KEY
-  if (!key || key === 'your_anthropic_api_key_here') return null
-  return key
-}
-
 // ── Shared engine error tracker ───────────────────────────────────────────
 // Both the polish step (here) and the Claude direct-call fallback (in
 // paraphrase.ts) update this tracker on failure. The IPC layer reads it when
@@ -142,14 +137,11 @@ export function translateEngineError(raw: string): string {
           return 'Anthropic API rate-limited. Wait a few seconds and try again.'
         }
         if (/invalid.*api.*key|authentication/i.test(inner)) {
-          return 'Anthropic API key is invalid. Check ANTHROPIC_API_KEY in your environment.'
+          return 'AI service authorization failed. Please contact support.'
         }
         return `Anthropic API: ${inner}`
       }
     } catch { /* not JSON — fall through */ }
-  }
-  if (/ANTHROPIC_API_KEY/.test(raw)) {
-    return 'ANTHROPIC_API_KEY is not configured. Add it to your .env file at the project root and restart the app.'
   }
   return raw
 }
@@ -160,12 +152,6 @@ async function polishWithLLM(opts: {
   original?: string
   voiceHint?: string
 }): Promise<string | null> {
-  const apiKey = getAnthropicKey()
-  if (!apiKey) {
-    setLastEngineError('ANTHROPIC_API_KEY not configured')
-    return null
-  }
-
   // Bail on absurdly long single chunks so we don't pay for one runaway call.
   const wc = opts.draft.split(/\s+/).filter(Boolean).length
   if (wc > POLISH_MAX_WORDS_PER_CALL) {
@@ -175,9 +161,7 @@ async function polishWithLLM(opts: {
 
   const prompt = buildPolishPrompt(opts)
   try {
-    const { default: Anthropic } = await import('@anthropic-ai/sdk')
-    const client = new Anthropic({ apiKey })
-    const response = await client.messages.create({
+    const response = await anthropic.messages.create({
       model: CLAUDE_MODEL,
       max_tokens: POLISH_MAX_TOKENS,
       messages: [{ role: 'user', content: prompt }],
@@ -207,7 +191,7 @@ export interface ParaphraseOptions {
   /**
    * Skip the LLM polish step. The rule-only path is free, fast, and offline,
    * but will not introduce sentence splits / casual asides on its own.
-   * Default: false when ANTHROPIC_API_KEY is configured, true otherwise.
+   * Defaults to using the authenticated AI service.
    */
   rulesOnly?: boolean
   /**
@@ -235,8 +219,8 @@ export async function paraphrase(
   const proseChunks = chunks.filter((c) => c.kind === 'prose')
   const draftProse = proseChunks.map((c) => applyHumanizerRules(c.text, humanizerMode))
 
-  // 2. Polish — controlled by env + caller opt-out.
-  const wantPolish = opts.rulesOnly !== true && !!getAnthropicKey()
+  // 2. Polish — controlled by caller opt-out.
+  const wantPolish = opts.rulesOnly !== true
   let finalProse: string[] = draftProse
   if (wantPolish && draftProse.length > 0) {
     finalProse = await Promise.all(

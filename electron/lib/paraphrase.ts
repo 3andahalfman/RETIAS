@@ -1,4 +1,4 @@
-import Anthropic from '@anthropic-ai/sdk'
+import { anthropic } from './ai-gateway.js'
 import {
   paraphraseLong as humanizerParaphrase,
   paraphraseAllModes as humanizerParaphraseAllModes,
@@ -38,15 +38,6 @@ const ANTI_AI_RULES = `
 - Keep total length within ±15% of the original.
 - Output ONLY the rewritten answer. No preamble, no quotes, no "Here is..." opener.`
 
-function getClaudeClient(): Anthropic | null {
-  const apiKey = process.env.ANTHROPIC_API_KEY
-  if (!apiKey || apiKey === 'your_anthropic_api_key_here') {
-    console.warn('[paraphrase] ANTHROPIC_API_KEY not configured')
-    return null
-  }
-  return new Anthropic({ apiKey })
-}
-
 /**
  * Direct Claude rewrite — used as a last-resort fallback when the hybrid
  * engine returns empty/unchanged output. Kept intact as our known-good
@@ -57,12 +48,6 @@ function getClaudeClient(): Anthropic | null {
  * balance, missing key, …) to the renderer.
  */
 async function rewriteWithClaude(answer: string, voice: string): Promise<string | null> {
-  const client = getClaudeClient()
-  if (!client) {
-    setLastEngineError('ANTHROPIC_API_KEY not configured')
-    return null
-  }
-
   const prompt = `You are paraphrasing a real interview/assessment answer so it sounds like a different person wrote it.
 
 Voice: ${voice}
@@ -73,7 +58,7 @@ ORIGINAL ANSWER:
 ${answer}`
 
   try {
-    const response = await client.messages.create({
+    const response = await anthropic.messages.create({
       model: CLAUDE_MODEL,
       max_tokens: MAX_TOKENS,
       messages: [{ role: 'user', content: prompt }],
@@ -182,7 +167,7 @@ export async function rewriteSelection(
   }
   // No engine error captured but result is empty/unchanged — the selection
   // simply didn't match any rules and no LLM polish was attempted.
-  throw new Error('No transformations matched the selected text. Try a larger selection that contains AI-tell phrases, or configure ANTHROPIC_API_KEY for LLM-powered rewrites.')
+  throw new Error('No transformations matched the selected text. Try a larger selection that contains AI-tell phrases.')
 }
 
 /**

@@ -1,5 +1,5 @@
 import crypto from 'node:crypto'
-import Anthropic from '@anthropic-ai/sdk'
+import { anthropic } from './ai-gateway.js'
 import { supabase } from './supabase.js'
 
 const BUCKET = 'online-test-screenshots'
@@ -80,13 +80,6 @@ function clampScore(value: unknown): number {
 }
 
 async function scoreCapture(images: string[], aiAnswer: string, testType: string): Promise<CaptureScores | null> {
-  const apiKey = process.env.ANTHROPIC_API_KEY
-  if (!apiKey || apiKey === 'your_anthropic_api_key_here') {
-    console.warn('[screenshot-store] Skipping scoring — ANTHROPIC_API_KEY not configured')
-    return null
-  }
-
-  const anthropic = new Anthropic({ apiKey })
   const imageBlocks = images.slice(0, 3).map((data) => ({
     type: 'image' as const,
     source: { type: 'base64' as const, media_type: 'image/png' as const, data },
