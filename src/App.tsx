@@ -29,11 +29,22 @@ import { invalidateSupabaseSessionSync } from './lib/supabase'
 import PricingPage from './components/PricingPage'
 import AutoTyper from './components/AutoTyper'
 import { initNotificationListeners, syncUpdateDownloadState } from './lib/notification-store'
+import UserToast from './components/UserToast'
+import SessionHealthStrip from './components/SessionHealthStrip'
 import './index.css'
 
 type View = 'dashboard' | 'setup' | 'mock-interview' | 'meeting-setup' | 'past-sessions' | 'session' | 'online-test' | 'solve-test' | 'cv-manager' | 'projects' | 'auto-typer' | 'settings' | 'pricing'
 
 export default function App() {
+  return (
+    <>
+      <UserToast />
+      <AppMain />
+    </>
+  )
+}
+
+function AppMain() {
   const [user, setUser] = useState<User | null>(null)
   const [updateGatePassed, setUpdateGatePassed] = useState(false)
   const [authLoading, setAuthLoading] = useState(true)
@@ -142,13 +153,14 @@ export default function App() {
 
   // Listen to deep question detector state
   useEffect(() => {
-    window.electronAPI?.onConvState((state) => {
+    const unsubState = window.electronAPI?.onConvState((state) => {
       setConvState(state)
     })
     const unsubDone = window.electronAPI?.onAnswerDone?.(() => {
       setIsAnalysingCaptures(false)
     })
     return () => {
+      unsubState?.()
       unsubDone?.()
     }
   }, [])
@@ -610,6 +622,8 @@ export default function App() {
       )}
 
       <div className={isDocked ? 'session-panels-hidden' : 'session-panels'}>
+        {isStarted && sessionActive && !isOnlineTest && <SessionHealthStrip micActive={micActive} systemActive={isMeeting || micActive} />}
+
         <Toolbar
           sessionActive={sessionActive}
           isStarted={isStarted}

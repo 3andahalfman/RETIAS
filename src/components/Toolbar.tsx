@@ -69,10 +69,10 @@ export default function Toolbar({
     } else {
       if (timerRef.current) clearInterval(timerRef.current)
       timerRef.current = null
-      if (!isSolved) setElapsed(0)
+      setElapsed(0)
     }
     return () => { if (timerRef.current) clearInterval(timerRef.current) }
-  }, [liveRunning, isSolved])
+  }, [liveRunning])
 
   const isCountdown = typeof countdownSec === 'number' && countdownSec > 0
   const displaySeconds = isCountdown

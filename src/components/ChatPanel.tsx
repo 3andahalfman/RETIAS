@@ -9,6 +9,7 @@ import 'katex/dist/katex.min.css'
 import ChatMermaid from './ChatMermaid'
 import ChatChart from './ChatChart'
 import ChatSvg from './ChatSvg'
+import { friendlyError } from '../lib/friendly-error'
 
 interface ChatMessage {
   id: string
@@ -108,7 +109,7 @@ export default function ChatPanel({ sessionActive, isPremium, browseMode = false
           ...prev.slice(0, -1),
           {
             ...last,
-            content: last.content || '⚠️ Failed to send message. Please try again.',
+            content: last.content || `⚠️ ${friendlyError('chat', err)}`,
             generating: false,
           },
         ]

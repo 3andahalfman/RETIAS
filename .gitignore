@@ -1,7 +1,9 @@
 node_modules/
 dist/
 release/
+release-*/
 .env
+.env.local
 electron/_env_generated.ts
 *.db
 *.log

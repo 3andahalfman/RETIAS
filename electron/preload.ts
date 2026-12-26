@@ -27,6 +27,8 @@ const chatDoneFanout = createIpcFanout('chat:done')
 const updateAvailableFanout = createIpcFanout('update:available')
 const updateProgressFanout = createIpcFanout('update:progress')
 const updateDownloadedFanout = createIpcFanout('update:downloaded')
+const convStateFanout = createIpcFanout('conv:state')
+const sessionHealthFanout = createIpcFanout('session:health')
 
 // Expose safe IPC bridge to renderer process
 contextBridge.exposeInMainWorld('electronAPI', {
@@ -45,6 +47,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   sendManualPrompt: (text: string): Promise<void> => ipcRenderer.invoke('llm:manual-prompt', text),
   sendAudioChunk: (buffer: ArrayBuffer, sampleRate: number, source: 'mic' | 'system') =>
     ipcRenderer.send('audio:chunk', buffer, sampleRate, source),
+  onSessionHealth: (cb: (payload: SessionHealthPayload) => void) =>
+    sessionHealthFanout.subscribe(cb),
 
   // Answer events from LLM
   // removeAllListeners guard prevents duplicate tokens if the component re-registers
@@ -67,7 +71,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('question:update', (_e, question, type) => cb(question, type))
   },
   onConvState: (cb: (state: string) => void) =>
-    ipcRenderer.on('conv:state', (_e, state) => cb(state)),
+    convStateFanout.subscribe(cb),
 
   // Transcript
   onTranscript: (cb: (text: string, isFinal: boolean) => void) =>
@@ -218,6 +222,14 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('autotype:countdown', (_e, payload) => cb(payload))
   },
 })
+
+interface SessionHealthPayload {
+  component: 'mic' | 'system' | 'stt' | 'llm'
+  status: 'ok' | 'warning' | 'error' | 'unknown'
+  label?: string
+  toastMessage?: string
+  toastVariant?: 'error' | 'warning'
+}
 
 interface AutoTypeStatusPayload {
   state: 'idle' | 'countdown' | 'typing' | 'paused' | 'done' | 'error'

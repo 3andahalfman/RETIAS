@@ -18,6 +18,7 @@ export class STTWorker {
   private connection: ReturnType<ReturnType<typeof createClient>['listen']['live']> | null = null
   private reconnectAttempt = 0
   private generation = 0
+  private keepAlive?: ReturnType<typeof setInterval>
   private reconnectTimer?: ReturnType<typeof setTimeout>
   private running = false
   private connected = false
@@ -48,7 +49,10 @@ export class STTWorker {
 
     if (this.detectedSampleRate !== sampleRate) {
       console.log(`[STTWorker] Sample rate: ${sampleRate}Hz`)
+      this.generation++
+      clearInterval(this.keepAlive)
       clearTimeout(this.reconnectTimer)
+      this.reconnectAttempt = 0
       this.detectedSampleRate = sampleRate
       this.connected = false
       try { this.connection?.finish() } catch { /* ignore */ }
@@ -72,6 +76,15 @@ export class STTWorker {
   private scheduleReconnect(generation: number, sampleRate: number) {
     if (!this.running || generation !== this.generation) return
     const delay = RECONNECT_DELAYS_MS[Math.min(this.reconnectAttempt++, RECONNECT_DELAYS_MS.length - 1)]
+    const lost = this.reconnectAttempt >= RECONNECT_DELAYS_MS.length
+    this.ipcBus.emit('session:health', {
+      component: 'stt',
+      status: lost ? 'error' : 'warning',
+      label: lost ? 'Transcription lost' : 'Reconnecting…',
+      toastMessage: lost
+        ? 'Live transcription is still unavailable. Check your connection or restart the session.'
+        : 'Transcription connection dropped. Reconnecting…',
+    })
     this.reconnectTimer = setTimeout(() => {
       if (this.running && generation === this.generation) void this.connect(sampleRate)
     }, delay)
@@ -103,6 +116,7 @@ export class STTWorker {
       this.connection.on(LiveTranscriptionEvents.Open, () => {
         if (generation !== this.generation) return
         this.connected = true
+        this.ipcBus.emit('session:health', { component: 'stt', status: 'ok' })
         this.reconnectAttempt = 0
         this.chunkCount = 0
         console.log(`[STTWorker] ✅ Deepgram connected @ ${sampleRate}Hz (Mono)`)
@@ -115,40 +129,41 @@ export class STTWorker {
 
         // All audio is system/speaker — always label as interviewer
         if (data.is_final) {
-          console.log(`[STTWorker] Final (interviewer): "${transcript}"`)
           this.ipcBus.emit('stt:final', transcript, data.start, data.duration, 'interviewer')
         } else {
           this.ipcBus.emit('stt:partial', transcript, 'interviewer')
         }
       })
 
-      const keepAlive = setInterval(() => {
+      this.keepAlive = setInterval(() => {
         if (generation === this.generation && this.connected && this.connection) {
           try { (this.connection as any).keepAlive() } catch { /* ignore */ }
         }
       }, 10000)
 
-      this.connection.on(LiveTranscriptionEvents.Close, (event: any) => {
-        clearInterval(keepAlive)
+      // A socket error can be followed by a close. Retire it before retrying.
+      const disconnect = () => {
         if (generation !== this.generation) return
+        this.generation++
+        clearInterval(this.keepAlive)
         this.connected = false
-        const reason = event?.reason || event?.code || '(no reason)'
-        console.warn(`[STTWorker] Connection closed: ${JSON.stringify(reason)}`)
-        this.scheduleReconnect(generation, sampleRate)
-      })
-
-      this.connection.on(LiveTranscriptionEvents.Error, () => {
-        console.error('[STTWorker] Transcription connection failed.')
-      })
-    } catch (err) {
+        const connection = this.connection
+        this.connection = null
+        try { connection?.finish() } catch { /* already closed */ }
+        this.scheduleReconnect(this.generation, sampleRate)
+      }
+      this.connection.on(LiveTranscriptionEvents.Close, disconnect)
+      this.connection.on(LiveTranscriptionEvents.Error, disconnect)
+    } catch {
       if (generation !== this.generation) return
-      console.warn('[STTWorker] Could not connect:', err instanceof Error ? err.message : 'Connection failed')
+      console.warn('[STTWorker] Could not connect to transcription service.')
       this.scheduleReconnect(generation, sampleRate)
     }
   }
 
   stop() {
     this.running = false
+    clearInterval(this.keepAlive)
     this.generation++
     clearTimeout(this.reconnectTimer)
     this.connected = false

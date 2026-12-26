@@ -22,6 +22,14 @@ interface SessionConfig {
   meetingContext?: string
 }
 
+interface SessionHealthPayload {
+  component: 'mic' | 'system' | 'stt' | 'llm'
+  status: 'ok' | 'warning' | 'error' | 'unknown'
+  label?: string
+  toastMessage?: string
+  toastVariant?: 'error' | 'warning'
+}
+
 interface PastSession {
   session_id: string
   company: string
@@ -126,6 +134,7 @@ interface ElectronAPI {
   analyseScreens: (images: string[]) => Promise<void>
   sendManualPrompt: (text: string) => Promise<void>
   sendAudioChunk: (buffer: ArrayBuffer, sampleRate: number, source: 'mic' | 'system') => void
+  onSessionHealth: (cb: (payload: SessionHealthPayload) => void) => () => void
 
   // Answer streaming
   onToken: (cb: (token: string) => void) => void
@@ -134,7 +143,7 @@ interface ElectronAPI {
   onChatDone: (cb: () => void) => () => void
   onQuestionDetected: (cb: (question: string, type: string) => void) => void
   onQuestionUpdate: (cb: (question: string, type: string) => void) => void
-  onConvState: (cb: (state: string) => void) => void
+  onConvState: (cb: (state: string) => void) => () => void
 
   // Transcript
   onTranscript: (cb: (text: string, isFinal: boolean) => void) => void

@@ -7,12 +7,31 @@ const token = process.env.GH_TOKEN
 const owner = '3andahalfman'
 const repo = 'RETIAS'
 const version = require('../package.json').version
+const outputDir = `release-v${version.replace(/\./g, '')}`
 
-// Build and upload to GitHub (creates a draft release)
-execSync('node_modules\\.bin\\electron-builder.cmd --win --publish always', {
-  stdio: 'inherit',
-  env: process.env,
-})
+async function checkPublishSettings() {
+  if (!token) throw new Error('Set GH_TOKEN for the RETIAS repository before publishing.')
+  for (const key of ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET']) {
+    if (!process.env[key]?.trim() || process.env[key].startsWith('your_')) {
+      throw new Error(`Missing ${key}. Configure Google sign-in before publishing.`)
+    }
+  }
+  const repository = await apiRequest('GET', `/repos/${owner}/${repo}`)
+  if (repository.permissions?.push === false) throw new Error('GitHub account lacks repository write access.')
+}
+
+function buildAndUpload() {
+  // Use a versioned output dir so stale win-unpacked locks in release/ do not block builds.
+  const builderArgs = [
+    '--win',
+    '--publish always',
+    `--config.directories.output=${outputDir}`,
+  ].join(' ')
+  execSync(`node_modules\\.bin\\electron-builder.cmd ${builderArgs}`, {
+    stdio: 'inherit',
+    env: process.env,
+  })
+}
 
 // Generate release notes from git log since last tag
 function getReleaseNotes() {
@@ -85,6 +104,12 @@ async function publishRelease() {
     process.exit(1)
   }
 
+  for (const name of ['RETIAS-Setup.exe', 'latest.yml']) {
+    if (!draft.assets?.some(asset => asset.name === name && asset.state === 'uploaded' && asset.size > 0)) {
+      throw new Error(`Missing or incomplete release asset: ${name}`)
+    }
+  }
+
   const notes = getReleaseNotes()
   console.log(`\n[publish] Release notes for v${version}:\n${notes}\n`)
 
@@ -101,7 +126,13 @@ async function publishRelease() {
   console.log(`[publish] ✅ v${version} published — ${updated.html_url}`)
 }
 
-publishRelease().catch((err) => {
+async function main() {
+  await checkPublishSettings()
+  buildAndUpload()
+  await publishRelease()
+}
+
+main().catch((err) => {
   console.error('[publish] Failed to publish release:', err.message)
   process.exit(1)
 })

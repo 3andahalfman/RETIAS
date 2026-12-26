@@ -9,6 +9,7 @@ import {
   getAnthropicChatTools,
   getOpenAIChatTools,
 } from '../lib/chat-tools.js'
+import { friendlyError } from '../lib/friendly-error.js'
 
 /**
  * LLM Worker — Phase 6
@@ -554,6 +555,14 @@ export class LLMWorker {
     this.appendConversationTurn(question, answer)
   }
 
+  private reportAIHealth(ok: boolean) {
+    this.ipcBus.emit('session:health', {
+      component: 'llm',
+      status: ok ? 'ok' : 'error',
+      label: ok ? 'AI ready' : 'AI error',
+    })
+  }
+
   /** Abort the active stream if one is running, returns true if aborted */
   private abortCurrent(): boolean {
     if (this.isGenerating) {
@@ -642,6 +651,7 @@ export class LLMWorker {
         }
       }
 
+      this.reportAIHealth(true)
       this.ipcBus.emit('llm:done')
 
       // Store in cache and broadcast completed answer for conversation history
@@ -657,11 +667,8 @@ export class LLMWorker {
         console.log('[LLMWorker] Stream aborted for refresh — new generation pending')
         return
       }
-      const status  = err?.status ?? err?.statusCode ?? 'unknown'
-      const message = err?.message ?? String(err)
-      const errType = err?.error?.type ?? ''
-      console.error(`[LLMWorker] LLM error ${status} ${errType}: ${message}`)
-      this.ipcBus.emit('llm:token', `\n\n⚠️ Error generating answer (${status}: ${errType || message})`)
+      this.reportAIHealth(false)
+      this.ipcBus.emit('llm:token', `\n\n⚠️ ${friendlyError('chat', err)}`)
       this.ipcBus.emit('llm:done')
     } finally {
       this.currentStream = null
@@ -737,6 +744,7 @@ export class LLMWorker {
         }
       }
 
+      this.reportAIHealth(true)
       this.ipcBus.emit('llm:done')
 
       if (fullResponse) {
@@ -749,7 +757,7 @@ export class LLMWorker {
     } catch (err: any) {
       const isAbort = err?.name === 'AbortError' || err?.message?.toLowerCase().includes('abort') || err?.code === 'ERR_CANCELED'
       if (!isAbort) {
-        console.error('[LLMWorker] Screen analysis error:', err?.message)
+        this.reportAIHealth(false)
         this.ipcBus.emit('llm:token', '\n\n⚠️ Screen analysis failed. Please try again.')
         this.ipcBus.emit('llm:done')
       }
@@ -814,6 +822,7 @@ export class LLMWorker {
         }
       }
 
+      this.reportAIHealth(true)
       this.ipcBus.emit('llm:done')
       if (fullResponse) {
         await this.cache.set('ScreenMulti_' + Date.now(), 'general', fullResponse)
@@ -837,7 +846,7 @@ export class LLMWorker {
     } catch (err: any) {
       const isAbort = err?.name === 'AbortError' || err?.message?.toLowerCase().includes('abort') || err?.code === 'ERR_CANCELED'
       if (!isAbort) {
-        console.error('[LLMWorker] Multi-screen analysis error:', err?.message)
+        this.reportAIHealth(false)
         this.ipcBus.emit('llm:token', `\n\n⚠️ Failed to analyse ${images.length} screenshot(s). Try fewer screenshots or use single capture.`)
       }
       this.ipcBus.emit('llm:done')
@@ -1047,6 +1056,7 @@ export class LLMWorker {
         this.ipcBus.emit('chat:token', fallback)
       }
 
+      this.reportAIHealth(true)
       console.log(`[LLMWorker] Chat complete (${sink.full.length} chars)`)
       this.ipcBus.emit('chat:done')
       this.appendConversationTurn(prompt, sink.full)
@@ -1057,8 +1067,8 @@ export class LLMWorker {
       if (isAbort) {
         this.ipcBus.emit('chat:done')
       } else {
-        console.error('[LLMWorker] Manual prompt error:', err?.message ?? err)
-        this.ipcBus.emit('chat:token', `\n\n⚠️ ${err?.message ?? 'Failed to get a response. Please try again.'}`)
+        this.reportAIHealth(false)
+        this.ipcBus.emit('chat:token', `\n\n⚠️ ${friendlyError('chat', err)}`)
         this.ipcBus.emit('chat:done')
       }
     } finally {

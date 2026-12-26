@@ -5,6 +5,7 @@ import Toolbar from './Toolbar'
 import TranscriptPanel from './Transcript'
 import AnswerPanel from './AnswerPanel'
 import AudioCapture from './AudioCapture'
+import SessionHealthStrip from './SessionHealthStrip'
 import ChatPanel from './ChatPanel'
 import { loadSettings } from './Settings'
 import { AutoTypeHeaderButton, AutoTypeStatusStrip } from './InlineAutoTyper'
@@ -133,8 +134,18 @@ export default function SolvedTestPage({ user, onBack, onDock }: Props) {
   }, [level, activePlatform, activeAssessment, questionIndex, search])
 
   useEffect(() => {
-    window.electronAPI?.onConvState((state) => setConvState(state))
+    return window.electronAPI?.onConvState((state) => setConvState(state))
   }, [])
+
+  // If this page unmounts mid-live (navigation away), stop the Electron session
+  // so it cannot keep running without a UI.
+  useEffect(() => {
+    return () => {
+      if (liveActive) {
+        window.electronAPI?.stopSession()
+      }
+    }
+  }, [liveActive])
 
   const persistNav = useCallback(() => {
     writeSavedNav({ level, activePlatform, activeAssessment, questionIndex, search })
@@ -152,7 +163,6 @@ export default function SolvedTestPage({ user, onBack, onDock }: Props) {
 
   const goToPlatformsFromQA = () => {
     if (liveActive) {
-      window.electronAPI?.stopSession()
       setLiveActive(false)
       setCaptureQueue([])
     }
@@ -172,7 +182,6 @@ export default function SolvedTestPage({ user, onBack, onDock }: Props) {
   }
 
   const handleEndLive = () => {
-    window.electronAPI?.stopSession()
     setLiveActive(false)
     setCaptureQueue([])
   }
@@ -195,7 +204,8 @@ export default function SolvedTestPage({ user, onBack, onDock }: Props) {
     const next = !isDocked
     if (next) persistNav()
     setIsDocked(next)
-    if (next) onDock()
+    // Keep the live Q&A mounted. Only the list uses App's docked view.
+    if (next) window.electronAPI?.dockWindow()
     else window.electronAPI?.undockWindow()
   }
 
@@ -305,6 +315,7 @@ export default function SolvedTestPage({ user, onBack, onDock }: Props) {
         )}
 
         <div className={isDocked ? 'session-panels-hidden' : 'session-panels'}>
+          {liveActive && <SessionHealthStrip micActive={micActive} systemActive={micActive} />}
           <Toolbar
             variant="solved"
             sessionActive

@@ -116,6 +116,12 @@ export class IpcBus extends EventEmitter {
         this.overlayWindow.webContents.send('conv:state', state)
       }
     })
+
+    this.on('session:health', (payload: SessionHealthPayload) => {
+      if (this.overlayWindow && !this.overlayWindow.isDestroyed()) {
+        this.overlayWindow.webContents.send('session:health', payload)
+      }
+    })
   }
 
   async startSession(config: SessionConfig) {
@@ -173,6 +179,17 @@ export class IpcBus extends EventEmitter {
     this.stopSession()
     this.removeAllListeners()
   }
+}
+
+export type SessionHealthComponent = 'mic' | 'system' | 'stt' | 'llm'
+export type SessionHealthStatus = 'ok' | 'warning' | 'error' | 'unknown'
+
+export interface SessionHealthPayload {
+  component: SessionHealthComponent
+  status: SessionHealthStatus
+  label?: string
+  toastMessage?: string
+  toastVariant?: 'error' | 'warning'
 }
 
 export interface SessionConfig {

@@ -683,7 +683,10 @@ async function bootstrap() {
     ipcBus.emit('llm:manual-prompt', safe)
   })
 
+  // A stopped or replaced session must not start after a slow project load.
+  let sessionGeneration = 0
   ipcMain.on('session:start', (_event, config) => {
+    const generation = ++sessionGeneration
     void (async () => {
       let projectContext = ''
       if (config.projectId && currentUserId) {
@@ -695,6 +698,7 @@ async function bootstrap() {
         }
       }
 
+      if (generation !== sessionGeneration) return
       const safeConfig = {
         ...config,
         resumeText:      clamp(config.resumeText      ?? '', LIMITS.resumeText, 'resumeText'),
@@ -718,6 +722,7 @@ async function bootstrap() {
   })
 
   ipcMain.on('session:stop', () => {
+    sessionGeneration++
     ipcBus.stopSession()
   })
 
